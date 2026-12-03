@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ClassicWebSocketAdapter, SendQueue } from "../../src/BrowserWebSocketTransport.js";
+import { MAX_SEND_QUEUE } from "../../src/StreamTransport.js";
 import { DataTypes, MessageEntryType } from "../../src/DataTypes.js";
 import { deserializeMessage, Message, MessageElement, MessageEntry, serializeMessage } from "../../src/Message.js";
 
@@ -230,4 +231,33 @@ test("serializing copies the caller's array", () =>
     const data = serializeMessage(m);
     array[0] = 99;
     assert.deepEqual(deserializeMessage(data).entries[0]!.elements[0]!.data, Float64Array.of(1, 2));
+});
+
+test("a second queued protocol reply and a full queue are refused (Core CORE-HS-2)", () =>
+{
+    const s = new GatedSocket();
+    const { q } = queue(s);
+    q.enqueue(msg(1));
+    // A protocol reply waits behind the message being written
+    q.enqueue({ ...msg(2), protocol_reply: true });
+    // The peer sent another protocol request without reading the first reply
+    assert.throws(() => q.enqueue({ ...msg(3), protocol_reply: true }));
+    q.enqueue(msg(4));
+
+    const s2 = new GatedSocket();
+    const { q: q2 } = queue(s2);
+    q2.enqueue(msg(1));
+    for (let i = 0; i < MAX_SEND_QUEUE; i++) q2.enqueue(msg(2));
+    assert.throws(() => q2.enqueue(msg(3)));
+});
+
+test("a protocol reply is accepted once the earlier one is being written", async () =>
+{
+    const s = new GatedSocket();
+    const { q } = queue(s);
+    q.enqueue({ ...msg(1), protocol_reply: true });
+    // msg 1 is being written (not queued): the next reply is fine
+    q.enqueue({ ...msg(2), protocol_reply: true });
+    await s.release();
+    q.enqueue({ ...msg(3), protocol_reply: true });
 });

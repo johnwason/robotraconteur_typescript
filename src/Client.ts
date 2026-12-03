@@ -1286,7 +1286,14 @@ export class ClientContext
                 const r = new MessageEntry(MessageEntryType.EndpointCheckCapabilityRet, e.memberName);
                 r.requestID = e.requestID;
                 r.addElement(new MessageElement("return", DataTypes.uint32_t, Uint32Array.of(0)));
-                this.sendEntry(r);
+                try
+                {
+                    this.sendEntry(r);
+                }
+                catch
+                {
+                    // Closed, or the server sent requests without reading the replies (the connection is closed)
+                }
                 return;
             }
         }

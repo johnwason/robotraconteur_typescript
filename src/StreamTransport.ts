@@ -22,6 +22,9 @@ import type { Endpoint, ITransportConnection } from "./Transport.js";
 /** The Robot Raconteur TCP Transport standard limits WebSocket frames to 64 KB */
 const MAX_FRAME_SIZE = 65536;
 
+/** Maximum number of messages waiting to be sent, as in Core */
+export const MAX_SEND_QUEUE = 16384;
+
 export function connectionError(message: string): RobotRaconteurError
 {
     return new RobotRaconteurError(MessageErrorType.ConnectionError, "RobotRaconteur.ConnectionError", message);
@@ -63,6 +66,8 @@ interface QueuedMessage
     /** Set for wire packets. A newer packet for the same wire replaces a queued one */
     wire_key?: string;
     connection_test: boolean;
+    /** A reply to a protocol request (StreamOp, EndpointCheckCapability) */
+    protocol_reply?: boolean;
     /** Called when the message has been written, or with an error if it will never be */
     done?: (error?: Error) => void;
 }
@@ -80,8 +85,17 @@ export class SendQueue
 
     constructor(private write: (frame: Uint8Array) => Promise<void> | void, private on_send: () => void, private on_error: () => void) {}
 
+    /**
+     * Queue a message. Throws when the queue is full, and when a protocol reply is queued while an earlier one has
+     * not started to be written: a peer has at most one protocol request outstanding, so it sent another without
+     * reading the replies, and each would queue one more reply for as long as it keeps sending (as Core)
+     */
     enqueue(m: QueuedMessage): void
     {
+        if (m.protocol_reply && this.queue.some((x) => x.protocol_reply))
+        {
+            throw new RobotRaconteurError(MessageErrorType.ProtocolError, "RobotRaconteur.ProtocolError", "Protocol request received before the previous reply was read");
+        }
         if (m.connection_test && this.queue.some((x) => x.connection_test)) return;
         if (m.wire_key !== undefined)
         {
@@ -92,6 +106,10 @@ export class SendQueue
                 this.queue[i] = m;
                 return;
             }
+        }
+        if (this.queue.length >= MAX_SEND_QUEUE)
+        {
+            throw new RobotRaconteurError(MessageErrorType.ProtocolError, "RobotRaconteur.ProtocolError", "Transport send queue full");
         }
         this.queue.push(m);
         void this.pump();
@@ -427,12 +445,23 @@ export class StreamConnection implements ITransportConnection
 
         // The message is serialized now so that later changes to the caller's arrays cannot affect it
         const entry = m.entries.length === 1 ? m.entries[0]! : undefined;
-        this.send_queue.enqueue({
-            data,
-            wire_key: entry?.entryType === MessageEntryType.WirePacket ? entry.servicePath + "\0" + entry.memberName : undefined,
-            connection_test: entry?.entryType === MessageEntryType.ConnectionTest,
-            done
-        });
+        const protocol_reply = entry?.entryType === MessageEntryType.StreamOpRet || entry?.entryType === MessageEntryType.EndpointCheckCapabilityRet;
+        try
+        {
+            this.send_queue.enqueue({
+                data,
+                wire_key: entry?.entryType === MessageEntryType.WirePacket ? entry.servicePath + "\0" + entry.memberName : undefined,
+                connection_test: entry?.entryType === MessageEntryType.ConnectionTest,
+                protocol_reply,
+                done
+            });
+        }
+        catch (e)
+        {
+            // A peer that sends protocol requests without reading the replies broke the protocol: close
+            if (protocol_reply) this.close();
+            throw e;
+        }
     }
 
     private doHeartbeat(): void
