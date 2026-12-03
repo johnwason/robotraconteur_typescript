@@ -2,6 +2,14 @@
 
 The API may change in any release before 1.0.
 
+## 0.1.2
+
+* Bug fixes, the same fixes as in Robot Raconteur Core 1.3.1 and 1.3.2:
+  * The service definition validators check each pod and named array once, instead of once for every path that reaches it, which could take exponential time.
+  * The validators require the `implements` of inherited objects and unique enum values, as Core does.
+  * A connection whose peer sends protocol requests without reading the replies is closed, instead of queuing the replies without limit.
+  * A pipe connect reply with an index that is already in use is refused.
+
 ## 0.1.1
 
 * Bug fixes in message serialization and unpacking, connections and URLs, the client and pipes, and service definition validation, several of them the same fixes as in Robot Raconteur Core 1.3.0.
