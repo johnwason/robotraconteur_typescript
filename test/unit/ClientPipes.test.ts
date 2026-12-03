@@ -114,3 +114,36 @@ test("packets that arrive before a pipe connect reply create at most one early e
         await node.shutdown();
     }
 });
+
+test("a pipe connect reply with an index already in use is refused (Core CORE-RD-32)", async () =>
+{
+    const f = fakeService();
+    const node = new RobotRaconteurNode();
+    node.registerTransport(f.transport);
+    try
+    {
+        const stub = await node.connectService("rr+tcp://h:1/?service=svc");
+        const answer = async (): Promise<void> =>
+        {
+            await new Promise((r) => setTimeout(r, 0));
+            const req = f.held.filter((e) => e.entryType === MessageEntryType.PipeConnectReq).pop()!;
+            const r = new MessageEntry(MessageEntryType.PipeConnectRet, "p");
+            r.requestID = req.requestID;
+            r.servicePath = "svc";
+            r.addElement(new MessageElement("index", DataTypes.int32_t, Int32Array.of(1)));
+            f.reply([r]);
+        };
+        const first = stub.connectPipe("p");
+        await answer();
+        const h1 = await first;
+        const second = stub.connectPipe("p");
+        await answer();
+        await assert.rejects(second);
+        f.reply([pipePacket(1, 5)]);
+        assert.equal(h1.available, 1);
+    }
+    finally
+    {
+        await node.shutdown();
+    }
+});

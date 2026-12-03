@@ -621,6 +621,13 @@ export class ServiceStub
                 endpoints = new Map();
                 this.pipes.set(name, endpoints);
             }
+            // A server that returns an index already in use would replace the open endpoint, which then stops
+            // getting packets (as Core CORE-RD-32: refuse it)
+            const existing = endpoints.get(rindex);
+            if (existing && existing !== h)
+            {
+                throw error(MessageErrorType.ProtocolError, "ProtocolError", `Pipe endpoint index ${rindex} already in use`);
+            }
             endpoints.set(rindex, h);
             return h;
         }
