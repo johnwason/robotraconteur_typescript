@@ -334,10 +334,21 @@ function memberSignature(m: MemberDefinition, def: ServiceDefinition, defs: Map<
 
 function verifyImplements(e: EntryDefinition, c: VerifyContext): void
 {
+    // As in Core, an object implements directly every type that the types it implements inherit
+    const direct = new Set(e.implements.map((name) =>
+    {
+        const r = resolve(name, c.def, c.defs);
+        return r.def.name + "." + r.name;
+    }));
     for (const name of e.implements)
     {
         const r = resolve(name, c.def, c.defs);
         if (r.kind !== "object") fail(`Object "${e.name}" implements non-object "${name}"`);
+        for (const inherited of r.entry!.implements)
+        {
+            const r2 = resolve(inherited, r.def, c.defs);
+            if (!direct.has(r2.def.name + "." + r2.name)) fail(`Object "${e.name}" does not implement inherited type "${r2.def.name}.${r2.name}"`);
+        }
         for (const m of r.entry!.members)
         {
             const own = e.members.find((x) => x.name === m.name);
@@ -413,6 +424,8 @@ export function verifyServiceDefinition(def: ServiceDefinition, others: Iterable
     {
         verifyName(e.name, "enum");
         verifyUnique(e.values.map((x) => x.name), `enum "${e.name}"`);
+        // Values must be unique too, as in Core
+        verifyUnique(e.values.map((x) => String(x.value)), `enum "${e.name}" values`);
         for (const v of e.values)
         {
             verifyName(v.name, "enum value");

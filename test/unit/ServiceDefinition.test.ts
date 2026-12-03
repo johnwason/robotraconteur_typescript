@@ -274,3 +274,11 @@ test("pod and namedarray chains are verified in linear time (Core CORE-FS-1)", (
         assert.throws(() => verifyServiceDefinitions([parseServiceDefinition(text)]));
     }
 });
+
+test("validators require inherited types to be implemented directly, and unique enum values, as Core", () =>
+{
+    const head = "service example.inherit\n\nstdver 0.10\n\n";
+    assert.throws(() => verifyServiceDefinitions([parseServiceDefinition(head + "object A\nend\n\nobject B\nimplements A\nend\n\nobject C\nimplements B\nend\n")]));
+    verifyServiceDefinitions([parseServiceDefinition(head + "object A\nend\n\nobject B\nimplements A\nend\n\nobject C\nimplements B\nimplements A\nend\n")]);
+    assert.throws(() => verifyServiceDefinitions([parseServiceDefinition(head + "enum E\na = 1,\nb = 2,\nc = 1\nend\n")]));
+});
