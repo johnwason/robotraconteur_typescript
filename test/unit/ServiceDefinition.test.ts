@@ -255,3 +255,22 @@ test("validators reject semantic errors", () =>
     ];
     for (const b of bad) assert.throws(() => verifies(b), Error, b);
 });
+
+test("pod and namedarray chains are verified in linear time (Core CORE-FS-1)", () =>
+{
+    // Each type uses the earlier one twice: walking every path took 2^N steps (24 types took over 3 s)
+    for (const keyword of ["pod", "namedarray"])
+    {
+        let text = `service example.typechain${keyword}\n\nstdver 0.10\n\n${keyword} P0\nfield double a\nend\n\n`;
+        for (let i = 1; i < 40; i++) text += `${keyword} P${i}\nfield P${i - 1} a\nfield P${i - 1} b\nend\n\n`;
+        const start = Date.now();
+        verifyServiceDefinitions([parseServiceDefinition(text)]);
+        assert.ok(Date.now() - start < 5000);
+    }
+    // Recursion is still rejected
+    for (const keyword of ["pod", "namedarray"])
+    {
+        const text = `service example.rec${keyword}\n\nstdver 0.10\n\n${keyword} A\nfield B b\nend\n${keyword} B\nfield A a\nend\n`;
+        assert.throws(() => verifyServiceDefinitions([parseServiceDefinition(text)]));
+    }
+});
