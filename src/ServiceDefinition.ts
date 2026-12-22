@@ -170,10 +170,14 @@ export interface ServiceDefinition
 /** A service definition could not be parsed. The message includes the line number */
 export class ServiceDefinitionParseError extends Error
 {
+    /** The line of the definition with the error, starting from 1, or 0 if it is not on one line */
+    lineNumber: number;
+
     /** @param lineNumber The line of the definition with the error, starting from 1, or 0 if it is not on one line */
-    constructor(message: string, public lineNumber: number)
+    constructor(message: string, lineNumber: number)
     {
         super(`${message} (line ${lineNumber})`);
+        this.lineNumber = lineNumber;
         this.name = "ServiceDefinitionParseError";
     }
 }

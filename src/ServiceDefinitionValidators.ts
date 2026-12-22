@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { EntryDefinition, MemberDefinition, readLines, ServiceDefinition, TypeDefinition } from "./ServiceDefinition.js";
+import { type EntryDefinition, type MemberDefinition, readLines, type ServiceDefinition, type TypeDefinition } from "./ServiceDefinition.js";
 
 // Semantic checks for parsed service definitions. Imported separately through
 // "robotraconteur/validators" so applications that trust their definitions do not bundle this.
